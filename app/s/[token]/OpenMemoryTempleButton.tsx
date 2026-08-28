@@ -2,6 +2,7 @@
 
 type Props = {
   memoryId?: string | null;
+  compact?: boolean;
 };
 
 const PLAY_STORE_URL =
@@ -12,7 +13,7 @@ function isAndroid() {
   return /Android/i.test(navigator.userAgent);
 }
 
-export function OpenMemoryTempleButton({ memoryId }: Props) {
+export function OpenMemoryTempleButton({ memoryId, compact = false }: Props) {
   const cleanMemoryId = String(memoryId ?? '').trim();
 
   function handleClick() {
@@ -30,7 +31,11 @@ export function OpenMemoryTempleButton({ memoryId }: Props) {
   }
 
   return (
-    <button type="button" onClick={handleClick} style={buttonStyle}>
+    <button
+      type="button"
+      onClick={handleClick}
+      style={{ ...buttonStyle, ...(compact ? compactButtonStyle : {}) }}
+    >
       Open Memory Temple
     </button>
   );
@@ -47,4 +52,10 @@ const buttonStyle: React.CSSProperties = {
   fontSize: 13,
   fontWeight: 900,
   whiteSpace: 'nowrap',
+};
+
+const compactButtonStyle: React.CSSProperties = {
+  padding: '9px 12px',
+  fontSize: 12,
+  fontWeight: 850,
 };
