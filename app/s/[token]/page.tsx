@@ -1,12 +1,12 @@
-// app/s/[token]/page.tsx — v2.0 (Aug 2026)
+// app/s/[token]/page.tsx — v2.1 (Aug 2026)
 // Public Living Memory page.
 //
-// v2.0:
-// • Renders the E026 schemaVersion 2 public composition.
-// • Preserves backwards compatibility with the existing media-only payload.
-// • Adds safe notes, checklists, reminders, events, links and audio.
-// • Keeps shared memories private-by-link and noindex.
-// • Turns the end of the memory into a restrained Memory Temple invitation.
+// v2.1:
+// • Makes photo-heavy memories adaptive: one hero plus a compact secondary gallery.
+// • Keeps portrait screenshots fully visible instead of stretching them into long page rows.
+// • Opens shared photos at full signed resolution when tapped.
+// • Quiets the header CTA while preserving the stronger end-of-memory invitation.
+// • Keeps the E026 safe Living Memory composition and legacy payload fallback intact.
 
 import type { Metadata } from 'next';
 
@@ -147,6 +147,60 @@ function cleanText(value: unknown, fallback = '') {
   return text || fallback;
 }
 
+function isPortrait(asset: SharedAsset) {
+  return !!asset.width && !!asset.height && asset.height > asset.width * 1.08;
+}
+
+function VisualAsset({
+  asset,
+  title,
+  hero = false,
+}: {
+  asset: SharedAsset;
+  title: string;
+  hero?: boolean;
+}) {
+  const src = asset.url || asset.thumbUrl || '';
+  const portrait = isPortrait(asset);
+  const frameStyle = hero
+    ? { ...styles.heroFrame, ...(portrait ? styles.heroFramePortrait : {}) }
+    : { ...styles.galleryFrame, ...(portrait ? styles.galleryFramePortrait : {}) };
+  const mediaStyle = portrait
+    ? { ...styles.visualMedia, objectFit: 'contain' as const }
+    : styles.visualMedia;
+
+  if (asset.kind === 'video' && asset.url) {
+    return (
+      <figure style={frameStyle}>
+        <video
+          controls
+          playsInline
+          preload="metadata"
+          poster={asset.thumbUrl || undefined}
+          style={mediaStyle}
+        >
+          <source src={asset.url} type={asset.mime || undefined} />
+        </video>
+      </figure>
+    );
+  }
+
+  return (
+    <a
+      href={asset.url || src}
+      target="_blank"
+      rel="noreferrer"
+      aria-label={`Open ${title} image full size`}
+      style={styles.mediaLink}
+    >
+      <figure style={frameStyle}>
+        <img src={src} alt={`${title} — memory`} style={mediaStyle} />
+        <span style={styles.expandHint}>View full size ↗</span>
+      </figure>
+    </a>
+  );
+}
+
 function ModuleCard({ module }: { module: PublicModule }) {
   if (module.type === 'note') {
     const isQuote = module.style === 'quote';
@@ -191,9 +245,7 @@ function ModuleCard({ module }: { module: PublicModule }) {
         <p style={styles.moduleEyebrow}>Event</p>
         <h2 style={styles.moduleTitle}>{module.title}</h2>
         <div style={styles.detailStack}>
-          {module.startsAt ? (
-            <p style={styles.detailLine}>◷ {formatDateTime(module.startsAt, module.allDay)}</p>
-          ) : null}
+          {module.startsAt ? <p style={styles.detailLine}>◷ {formatDateTime(module.startsAt, module.allDay)}</p> : null}
           {module.location ? <p style={styles.detailLine}>⌖ {module.location}</p> : null}
           {module.people?.length ? <p style={styles.detailLine}>◎ {module.people.join(', ')}</p> : null}
           {module.notes ? <p style={styles.moduleBody}>{module.notes}</p> : null}
@@ -285,6 +337,8 @@ export default async function SharedMemoryPage({ params }: PageProps) {
   const visualAssets = assets.filter((asset) => asset.kind === 'photo' || asset.kind === 'video');
   const audioAssets = assets.filter((asset) => asset.kind === 'audio' && asset.url);
   const modules = data.composition?.modules ?? [];
+  const heroAsset = visualAssets[0] ?? null;
+  const secondaryAssets = visualAssets.slice(1);
 
   const title = cleanText(data.share?.title || data.memory?.title, 'Shared memory');
   const story = cleanText(data.share?.description || data.memory?.body);
@@ -294,11 +348,11 @@ export default async function SharedMemoryPage({ params }: PageProps) {
     <main style={styles.page}>
       <section style={styles.shell}>
         <header style={styles.header}>
-          <div>
+          <div style={styles.brandBlock}>
             <p style={styles.brand}>✦ Limi</p>
             <p style={styles.byline}>Shared from Memory Temple</p>
           </div>
-          <OpenMemoryTempleButton memoryId={data.memory?.id} />
+          <OpenMemoryTempleButton memoryId={data.memory?.id} compact />
         </header>
 
         <article style={styles.card}>
@@ -308,27 +362,17 @@ export default async function SharedMemoryPage({ params }: PageProps) {
             {story ? <p style={styles.story}>{story}</p> : null}
           </div>
 
-          {visualAssets.length ? (
-            <div style={styles.gallery}>
-              {visualAssets.map((asset, index) => {
-                const src = asset.url || asset.thumbUrl || '';
-                const frameStyle = index === 0 && visualAssets.length > 2
-                  ? { ...styles.mediaFrame, ...styles.mediaFrameFeatured }
-                  : styles.mediaFrame;
-
-                return (
-                  <figure key={asset.id} style={frameStyle}>
-                    {asset.kind === 'video' && asset.url ? (
-                      <video controls playsInline preload="metadata" poster={asset.thumbUrl || undefined} style={styles.image}>
-                        <source src={asset.url} type={asset.mime || undefined} />
-                      </video>
-                    ) : (
-                      <img src={src} alt={`${title} — memory`} style={styles.image} />
-                    )}
-                  </figure>
-                );
-              })}
-            </div>
+          {heroAsset ? (
+            <section style={styles.mediaSection}>
+              <VisualAsset asset={heroAsset} title={title} hero />
+              {secondaryAssets.length ? (
+                <div style={styles.secondaryGallery}>
+                  {secondaryAssets.map((asset) => (
+                    <VisualAsset key={asset.id} asset={asset} title={title} />
+                  ))}
+                </div>
+              ) : null}
+            </section>
           ) : null}
 
           {audioAssets.length ? (
@@ -382,21 +426,27 @@ const styles: Record<string, React.CSSProperties> = {
     background: 'radial-gradient(circle at 8% 0%, rgba(124,92,232,0.18), transparent 30%), radial-gradient(circle at 92% 22%, rgba(208,151,255,0.16), transparent 26%), linear-gradient(180deg, #FBFAFF 0%, #F3EFF9 100%)',
     color: '#151827',
     fontFamily: 'var(--font-geist-sans), Inter, ui-sans-serif, system-ui, sans-serif',
-    padding: 'clamp(16px, 4vw, 32px)',
+    padding: 'clamp(14px, 4vw, 32px)',
   },
   shell: { width: '100%', maxWidth: 820, margin: '0 auto' },
-  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, marginBottom: 18 },
-  brand: { margin: 0, fontSize: 24, fontWeight: 900, letterSpacing: -0.8 },
-  byline: { margin: '2px 0 0', fontSize: 13, color: '#6B7280', fontWeight: 700 },
+  header: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 16 },
+  brandBlock: { minWidth: 0 },
+  brand: { margin: 0, fontSize: 'clamp(21px, 5vw, 24px)', fontWeight: 900, letterSpacing: -0.8 },
+  byline: { margin: '2px 0 0', fontSize: 'clamp(11px, 2.8vw, 13px)', color: '#6B7280', fontWeight: 700 },
   card: { background: 'rgba(255,255,255,0.9)', border: '1px solid rgba(17,24,39,0.07)', borderRadius: 34, overflow: 'hidden', boxShadow: '0 26px 80px rgba(51,35,102,0.14)', backdropFilter: 'blur(18px)' },
   storyBlock: { padding: 'clamp(28px, 6vw, 50px) clamp(22px, 6vw, 48px) 28px' },
   date: { margin: '0 0 14px', color: '#7C5CE8', fontSize: 13, fontWeight: 900, letterSpacing: 0.5, textTransform: 'uppercase' },
   title: { margin: 0, maxWidth: 680, fontSize: 'clamp(38px, 8vw, 68px)', lineHeight: 0.95, letterSpacing: 'clamp(-2.6px, -0.05em, -1.6px)', fontWeight: 950 },
   story: { margin: '22px 0 0', maxWidth: 680, color: '#3F4658', fontSize: 'clamp(18px, 3.5vw, 23px)', lineHeight: 1.52, fontWeight: 580 },
-  gallery: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12, padding: '0 18px 18px' },
-  mediaFrame: { margin: 0, minHeight: 220, borderRadius: 24, overflow: 'hidden', background: '#ECE8F5', aspectRatio: '4 / 5' },
-  mediaFrameFeatured: { gridColumn: '1 / -1', aspectRatio: '16 / 10', minHeight: 280 },
-  image: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  mediaSection: { padding: '0 18px 18px' },
+  mediaLink: { display: 'block', color: 'inherit', textDecoration: 'none' },
+  heroFrame: { position: 'relative', margin: 0, height: 'clamp(300px, 62vw, 510px)', borderRadius: 26, overflow: 'hidden', background: '#ECE8F5' },
+  heroFramePortrait: { height: 'clamp(320px, 88vw, 540px)', background: 'linear-gradient(145deg, #EDE8F7, #E4DFF0)' },
+  secondaryGallery: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, marginTop: 10 },
+  galleryFrame: { position: 'relative', margin: 0, height: 'clamp(170px, 38vw, 300px)', borderRadius: 20, overflow: 'hidden', background: '#ECE8F5' },
+  galleryFramePortrait: { background: 'linear-gradient(145deg, #EEE9F7, #E5E0EF)' },
+  visualMedia: { width: '100%', height: '100%', objectFit: 'cover', display: 'block' },
+  expandHint: { position: 'absolute', right: 10, bottom: 10, padding: '6px 9px', borderRadius: 999, background: 'rgba(11,16,32,0.72)', color: '#FFFFFF', fontSize: 10, lineHeight: 1, fontWeight: 800, backdropFilter: 'blur(8px)' },
   contentSection: { padding: '16px 18px 2px' },
   sectionEyebrow: { margin: '0 8px 12px', color: '#7C5CE8', fontSize: 12, fontWeight: 900, letterSpacing: 0.7, textTransform: 'uppercase' },
   moduleGrid: { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 300px), 1fr))', gap: 12 },
