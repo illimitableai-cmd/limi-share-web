@@ -1,5 +1,9 @@
-// app/s/[token]/opengraph-image.tsx — v1.5 (Jun 2026)
+// app/s/[token]/opengraph-image.tsx — v1.6 (Aug 2026)
 // Tap-first social preview image for shared memories.
+//
+// v1.5 → v1.6:
+// • Types the public share payload used by the OG renderer.
+// • Removes the legacy explicit `any` without changing rendering behaviour.
 //
 // v1.4 → v1.5:
 // • VISUAL: moves to large photo-led memory card.
@@ -32,14 +36,30 @@ type SharedAsset = {
   thumbUrl?: string | null;
 };
 
-async function getSharedMemory(token: string) {
+type SharedMemoryData = {
+  ok?: boolean;
+  assets?: SharedAsset[];
+  coverImage?: string | null;
+  shareCardImage?: string | null;
+  share?: {
+    title?: string | null;
+    description?: string | null;
+  } | null;
+  memory?: {
+    title?: string | null;
+    body?: string | null;
+    createdAt?: string | null;
+  } | null;
+};
+
+async function getSharedMemory(token: string): Promise<SharedMemoryData | null> {
   const res = await fetch(
     `https://wuiqgeqxgsalnuzfaekz.supabase.co/functions/v1/public-memory-share?token=${encodeURIComponent(token)}`,
     { cache: 'no-store' },
   );
 
   if (!res.ok) return null;
-  return res.json();
+  return (await res.json()) as SharedMemoryData;
 }
 
 function cleanText(value: unknown, fallback: string) {
@@ -66,8 +86,8 @@ function formatDate(value?: string | null) {
   }
 }
 
-function getPreviewImage(data: any) {
-  const assets = ((data?.assets ?? []) as SharedAsset[]).filter(
+function getPreviewImage(data: SharedMemoryData) {
+  const assets = (data.assets ?? []).filter(
     (asset) => asset.url || asset.thumbUrl,
   );
 
@@ -77,8 +97,8 @@ function getPreviewImage(data: any) {
   return (
     firstAsset?.url ||
     firstAsset?.thumbUrl ||
-    data?.coverImage ||
-    data?.shareCardImage ||
+    data.coverImage ||
+    data.shareCardImage ||
     null
   );
 }
